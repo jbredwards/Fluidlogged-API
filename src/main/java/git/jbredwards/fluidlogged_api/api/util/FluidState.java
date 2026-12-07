@@ -94,8 +94,11 @@ public class FluidState extends Pair<Fluid, IBlockState> implements Object2Objec
 
     protected final Fluid fluid;
     protected final IBlockState state;
+    private static final int UNCACHED = Integer.MIN_VALUE;
+
     protected byte level = -1, meta = -1; // cached for better performance
     protected float fluidHeight = Float.MAX_VALUE; // cached for better performance
+    protected int densityDir = UNCACHED, quantaPerBlock = UNCACHED;
     protected int propsKey = -1; // a generated number used to quickly look up a FluidState with a desired level
 
     protected FluidState(@Nullable final Fluid fluidIn, final IBlockState stateIn) {
@@ -512,7 +515,8 @@ public class FluidState extends Pair<Fluid, IBlockState> implements Object2Objec
      * @author jbred
      */
     public int getQuantaPerBlock() {
-        return getBlock() instanceof PluginBlockFluidBase.Accessor ? ((PluginBlockFluidBase.Accessor)getBlock()).getQuantaPerBlock_Public() : 8;
+        if(quantaPerBlock == UNCACHED) quantaPerBlock = getBlock() instanceof PluginBlockFluidBase.Accessor ? ((PluginBlockFluidBase.Accessor)getBlock()).getQuantaPerBlock_Public() : 8;
+        return quantaPerBlock;
     }
 
     /**
@@ -629,7 +633,8 @@ public class FluidState extends Pair<Fluid, IBlockState> implements Object2Objec
      * @author jbred
      */
     public int getDensityDir() {
-        return getBlock() instanceof PluginBlockFluidBase.Accessor ? ((PluginBlockFluidBase.Accessor)getBlock()).getDensityDir_Public() : -1;
+        if(densityDir == UNCACHED) densityDir = getBlock() instanceof PluginBlockFluidBase.Accessor ? ((PluginBlockFluidBase.Accessor)getBlock()).getDensityDir_Public() : -1;
+        return densityDir;
     }
 
     /**

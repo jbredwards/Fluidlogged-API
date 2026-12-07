@@ -17,14 +17,13 @@
 package git.jbredwards.fluidlogged_api.mod.common.fluid.util.impl;
 
 import git.jbredwards.fluidlogged_api.api.util.FluidState;
+import git.jbredwards.fluidlogged_api.mod.asm.iface.IConditionalFluid;
 import git.jbredwards.fluidlogged_api.mod.common.fluid.util.ISpecializedFluidNeighborInfo;
-import net.minecraft.block.Block;
 import net.minecraft.util.math.BlockPos;
 import net.minecraft.world.IBlockAccess;
 
 import javax.annotation.Nonnull;
 import javax.annotation.Nullable;
-import java.util.Map;
 
 /**
  *
@@ -47,34 +46,23 @@ public abstract class SpecializedFluidNeighborInfo extends FluidNeighborInfo imp
         }
     }
 
-    // @Nonnull public final Boolean[] isFluidloggable;
-    // @Nonnull public final Boolean[] isReplaceable;
-
     @Nullable public Boolean doFireTick;
+    @Nullable protected final IConditionalFluid conditionalOrigin;
+
     public SpecializedFluidNeighborInfo(@Nonnull final IBlockAccess accessIn, @Nonnull final BlockPos originIn, @Nonnull final FluidState originStateIn, final int radius) {
         super(accessIn, originIn, originStateIn, radius);
-        // final int size = 16 * cache.diamXZ * cache.diamY * cache.diamXZ;
-        // isFluidloggable = new Boolean[size];
-        // isReplaceable = new Boolean[size];
+        conditionalOrigin = originStateIn.getBlock() instanceof IConditionalFluid ? (IConditionalFluid)originStateIn.getBlock() : null;
     }
 
     @Nonnull
     @Override
     public Boolean setDoFireTick(@Nonnull final Boolean doFireTickIn) { return doFireTick = doFireTickIn; }
 
-    // -------
-    // getters
-    // -------
-
     @Nullable
     @Override
     public Boolean getDoFireTick() { return doFireTick; }
 
-    /*@Nonnull
+    @Nullable
     @Override
-    public Boolean[] getIsFluidloggable() { return isFluidloggable; }
-
-    @Nonnull
-    @Override
-    public Boolean[] getIsReplaceable() { return isReplaceable; }*/
+    public IConditionalFluid getConditionalOrigin() { return conditionalOrigin; }
 }

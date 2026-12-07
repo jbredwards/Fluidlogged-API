@@ -43,6 +43,8 @@ public class FluidCache extends IBlockAccessWrapper.Impl
 {
     @Nonnull public final BlockPos.MutableBlockPos mutablePos = new BlockPos.MutableBlockPos();
     @Nonnull protected final ICubeData[] cubes;
+    @Nullable protected final ICubeDataProvider cubeProvider;
+    protected final int cubesPerRow, cubesPerLayer;
 
     public final int minX, minY, minZ, maxX, maxY, maxZ, cMinX, cMinY, cMinZ, cMaxX, cMaxY, cMaxZ;
     public FluidCache(@Nonnull final IBlockAccess accessIn, @Nonnull final Vec3i pos, final int radiusXZ, final int radiusY) {
@@ -69,7 +71,10 @@ public class FluidCache extends IBlockAccessWrapper.Impl
         cMaxY = maxY >> 4;
         cMaxZ = maxZ >> 4;
 
-        cubes = new ICubeData[(cMaxX - cMinX + 1) * (cMaxY - cMinY + 1) * (cMaxZ - cMinZ + 1)];
+        cubesPerRow = cMaxX - cMinX + 1;
+        cubesPerLayer = cubesPerRow * (cMaxZ - cMinZ + 1);
+        cubes = new ICubeData[cubesPerLayer * (cMaxY - cMinY + 1)];
+        cubeProvider = accessIn instanceof ICubeDataProvider ? (ICubeDataProvider)accessIn : null;
     }
 
     public FluidCache(@Nonnull final IBlockAccess accessIn, @Nonnull final AxisAlignedBB box) {
@@ -118,13 +123,16 @@ public class FluidCache extends IBlockAccessWrapper.Impl
     @Nonnull
     @Override
     public ICubeData getCubeData(final int chunkX, final int chunkY, final int chunkZ) {
-        if(chunkX < cMinX || chunkX > cMaxX || chunkY < cMinY || chunkY > cMaxY || chunkZ < cMinZ || chunkZ > cMaxZ || !(wrapped instanceof ICubeDataProvider)) return ICubeData.EMPTY;
+        if(cubeProvider == null || chunkX < cMinX || chunkX > cMaxX || chunkY < cMinY || chunkY > cMaxY || chunkZ < cMinZ || chunkZ > cMaxZ) return ICubeData.EMPTY;
         final int index = getCubeIndex(chunkX, chunkY, chunkZ);
-        return (cubes[index] != null ? cubes[index] : (cubes[index] = ((ICubeDataProvider)wrapped).getCubeData(chunkX, chunkY, chunkZ)));
+
+        @Nullable ICubeData cube = cubes[index];
+        if(cube == null) cubes[index] = cube = cubeProvider.getCubeData(chunkX, chunkY, chunkZ);
+        return cube;
     }
 
     protected int getCubeIndex(final int chunkX, final int chunkY, final int chunkZ) {
-        return (chunkY - cMinY) * (cMaxZ - cMinZ + 1) * (cMaxX - cMinX + 1) + (chunkZ - cMinZ) * (cMaxX - cMinX + 1) + chunkX - cMinX;
+        return (chunkY - cMinY) * cubesPerLayer + (chunkZ - cMinZ) * cubesPerRow + chunkX - cMinX;
     }
 
     @Nonnull

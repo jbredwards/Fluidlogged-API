@@ -88,6 +88,9 @@ public interface IFluidNeighborInfo extends IBlockAccessWrapper
     // index-relative functions
     // ------------------------
 
+    default void beginReadCache() {}
+    default void endReadCache() {}
+
     @Nonnull
     default IBlockState getBlockStateI(final int xi, final int yi, final int zi) {
         return getCache().getBlockState(getXIB(xi), getYIB(yi), getZIB(zi));
@@ -104,8 +107,13 @@ public interface IFluidNeighborInfo extends IBlockAccessWrapper
     }
 
     default boolean canFluidFlowI(final int xi, final int yi, final int zi, @Nonnull final EnumFacing side) {
-        @Nonnull final BlockPos pos = new BlockPos(getXIB(xi), getYIB(yi), getZIB(zi)); // this is dumb, but without it corner rendering breaks for some reason
-        return FluidloggedUtils.canFluidFlow(getCache(), pos, getCache().getBlockState(pos), side);
+        @Nonnull final BlockPos pos = new BlockPos(getXIB(xi), getYIB(yi), getZIB(zi)); // reusing the cache's mutable pos breaks corner rendering
+        return FluidloggedUtils.canFluidFlow(getCache(), pos, getBlockStateI(xi, yi, zi), side);
+    }
+
+    default boolean isAirBlockI(final int xi, final int yi, final int zi) {
+        @Nonnull final IBlockState state = getBlockStateI(xi, yi, zi);
+        return state.getBlock().isAir(state, getCache(), getPosIB(xi, yi, zi));
     }
 
     default boolean isCompatibleFluidI(final int xi, final int yi, final int zi) {
