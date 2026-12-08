@@ -359,7 +359,9 @@ public final class PluginChunk implements IASMPlugin
         }
 
         public static int getFluidLightOpacity(@Nonnull IBlockState state, @Nonnull World world, @Nonnull BlockPos pos, @Nonnull Chunk chunk) {
-            return Math.max(state.getLightOpacity(world, pos), FluidState.getFromProvider(chunk, pos).getState().getLightOpacity(world, pos));
+            final int opacity = state.getLightOpacity(world, pos);
+            @Nonnull final FluidState fluidState = FluidState.getFromProvider(chunk, pos);
+            return fluidState == FluidState.EMPTY ? opacity : Math.max(opacity, fluidState.getState().getLightOpacity(world, pos));
         }
 
         public static int getFluidLightValue(@Nonnull World world, @Nonnull BlockPos pos, @Nonnull Chunk chunkIn) {
@@ -368,7 +370,9 @@ public final class PluginChunk implements IASMPlugin
         }
 
         public static int getFluidLightValue(@Nonnull IBlockState state, @Nonnull World world, @Nonnull BlockPos pos, @Nonnull Chunk chunk) {
-            return Math.max(state.getLightValue(world, pos), FluidState.getFromProvider(chunk, pos).getState().getLightValue(world, pos));
+            final int light = state.getLightValue(world, pos);
+            @Nonnull final FluidState fluidState = FluidState.getFromProvider(chunk, pos);
+            return fluidState == FluidState.EMPTY ? light : Math.max(light, fluidState.getState().getLightValue(world, pos));
         }
 
         public static boolean hasFluidAt(@Nonnull Chunk chunk, @Nonnull BlockPos pos, @Nonnull IBlockState state) {

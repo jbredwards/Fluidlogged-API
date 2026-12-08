@@ -23,3 +23,4 @@ run
 *.txt
 *.kate-swp
 *.md
+/.vscode
