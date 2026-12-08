@@ -65,7 +65,7 @@ public final class FluidFlowHandler
     @Nonnull
     public static Vec3d getFlowVec(@Nonnull final ISpecializedFluidNeighborInfo info) {
         if(info.getOrigin().isEmpty()) return Vec3d.ZERO;
-        // info.getCache().getWorld().profiler.startSection("fluidFlowVec");
+        info.beginReadCache();
 
         final int max = info.getOrigin().getQuantaPerBlock();
         final int decay = max - info.getEffectiveQuanta(0, 0, 0);
@@ -97,7 +97,7 @@ public final class FluidFlowHandler
             }
         }
 
-        // info.getCache().getWorld().profiler.endSection();
+        info.endReadCache();
         return vec.normalize();
     }
 

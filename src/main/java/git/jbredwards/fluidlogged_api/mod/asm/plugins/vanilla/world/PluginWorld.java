@@ -638,8 +638,8 @@ public final class PluginWorld implements IASMPlugin
                         mutablePos.setPos(pos.getX() + side.getXOffset(), pos.getY(), pos.getZ() + side.getZOffset());
                         final int x = mutablePos.getX() >> 4, z = mutablePos.getZ() >> 4;
 
-                        @Nonnull final Chunk neighborChunk = x == chunk.x && z == chunk.z ? chunk : world.getChunk(x, z);
-                        if(neighborChunk.isPopulated()) {
+                        @Nullable final Chunk neighborChunk = x == chunk.x && z == chunk.z ? chunk : world.getChunkProvider().getLoadedChunk(x, z);
+                        if(neighborChunk != null && neighborChunk.isPopulated()) {
                             @Nonnull final FluidState neighborFluidState = FluidloggedUtils.getFluidState(neighborChunk, mutablePos);
                             if(neighborFluidState != FluidState.EMPTY) neighborFluidState.getState().neighborChanged(world, mutablePos, newState.getBlock(), pos);
                         }

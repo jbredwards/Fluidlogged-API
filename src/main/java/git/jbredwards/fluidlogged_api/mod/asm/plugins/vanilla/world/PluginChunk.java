@@ -331,8 +331,9 @@ public final class PluginChunk implements IASMPlugin
         }
 
         public static void generateFluidStates(@Nonnull Chunk chunk, @Nonnull IFluidStatePrimer primer) {
+            if(!primer.hasFluidStates()) return;
+
             final IFluidStateCapability cap = ((IHardcodedCapability)chunk).getFluidStateCapability();
-            // generate fluidStates from primer
             IFluidStateContainer container = null;
             for(int y = 0; y < 256; y++) {
                 if((y & 15) == 0) container = cap.getContainer(y);

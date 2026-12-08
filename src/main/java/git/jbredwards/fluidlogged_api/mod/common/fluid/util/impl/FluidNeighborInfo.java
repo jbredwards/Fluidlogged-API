@@ -44,7 +44,8 @@ public class FluidNeighborInfo implements IFluidNeighborInfo
     @Nullable protected IBlockState[] blockStateReads;
     @Nullable protected FluidState[] fluidStateReads;
     @Nullable protected byte[] canFluidFlowReads;
-    protected int readCacheDepth, readCacheDiamX, readCacheDiamY, readCacheDiamZ;
+    protected int readCacheDepth, readCacheDiamX, readCacheDiamY, readCacheDiamZ, readCacheCells;
+    protected boolean readCacheEnabled;
 
     public FluidNeighborInfo(@Nonnull final IBlockAccess accessIn, @Nonnull final BlockPos originIn, @Nonnull final FluidState originStateIn, final int radius) {
         if(accessIn instanceof FluidCache) {
@@ -89,13 +90,8 @@ public class FluidNeighborInfo implements IFluidNeighborInfo
         readCacheDiamX = cache.maxX - cache.minX + 1;
         readCacheDiamY = cache.maxY - cache.minY + 1;
         readCacheDiamZ = cache.maxZ - cache.minZ + 1;
-
-        final int cells = readCacheDiamX * readCacheDiamY * readCacheDiamZ;
-        if(cells > MAX_READ_CACHE_CELLS) return;
-
-        blockStateReads = new IBlockState[cells];
-        fluidStateReads = new FluidState[cells];
-        canFluidFlowReads = new byte[cells * EnumFacing.VALUES.length];
+        readCacheCells = readCacheDiamX * readCacheDiamY * readCacheDiamZ;
+        readCacheEnabled = readCacheCells <= MAX_READ_CACHE_CELLS;
     }
 
     @Override
@@ -103,13 +99,14 @@ public class FluidNeighborInfo implements IFluidNeighborInfo
         if(--readCacheDepth > 0) return;
 
         readCacheDepth = 0;
+        readCacheEnabled = false;
         blockStateReads = null;
         fluidStateReads = null;
         canFluidFlowReads = null;
     }
 
     protected int getReadCacheIndex(final int xi, final int yi, final int zi) {
-        return xi >= 0 && yi >= 0 && zi >= 0 && xi < readCacheDiamX && yi < readCacheDiamY && zi < readCacheDiamZ
+        return readCacheEnabled && xi >= 0 && yi >= 0 && zi >= 0 && xi < readCacheDiamX && yi < readCacheDiamY && zi < readCacheDiamZ
                 ? (yi * readCacheDiamZ + zi) * readCacheDiamX + xi
                 : -1;
     }
@@ -117,9 +114,11 @@ public class FluidNeighborInfo implements IFluidNeighborInfo
     @Nonnull
     @Override
     public IBlockState getBlockStateI(final int xi, final int yi, final int zi) {
-        @Nullable final IBlockState[] reads = blockStateReads;
-        final int index = reads != null ? getReadCacheIndex(xi, yi, zi) : -1;
+        final int index = getReadCacheIndex(xi, yi, zi);
         if(index < 0) return IFluidNeighborInfo.super.getBlockStateI(xi, yi, zi);
+
+        @Nullable IBlockState[] reads = blockStateReads;
+        if(reads == null) blockStateReads = reads = new IBlockState[readCacheCells];
 
         @Nullable IBlockState state = reads[index];
         if(state == null) reads[index] = state = IFluidNeighborInfo.super.getBlockStateI(xi, yi, zi);
@@ -129,9 +128,11 @@ public class FluidNeighborInfo implements IFluidNeighborInfo
     @Nonnull
     @Override
     public FluidState getFluidStateI(final int xi, final int yi, final int zi) {
-        @Nullable final FluidState[] reads = fluidStateReads;
-        final int index = reads != null ? getReadCacheIndex(xi, yi, zi) : -1;
+        final int index = getReadCacheIndex(xi, yi, zi);
         if(index < 0) return IFluidNeighborInfo.super.getFluidStateI(xi, yi, zi);
+
+        @Nullable FluidState[] reads = fluidStateReads;
+        if(reads == null) fluidStateReads = reads = new FluidState[readCacheCells];
 
         @Nullable FluidState fluidState = reads[index];
         if(fluidState == null) reads[index] = fluidState = IFluidNeighborInfo.super.getFluidStateI(xi, yi, zi);
@@ -140,9 +141,11 @@ public class FluidNeighborInfo implements IFluidNeighborInfo
 
     @Override
     public boolean canFluidFlowI(final int xi, final int yi, final int zi, @Nonnull final EnumFacing side) {
-        @Nullable final byte[] reads = canFluidFlowReads;
-        final int index = reads != null ? getReadCacheIndex(xi, yi, zi) : -1;
+        final int index = getReadCacheIndex(xi, yi, zi);
         if(index < 0) return IFluidNeighborInfo.super.canFluidFlowI(xi, yi, zi, side);
+
+        @Nullable byte[] reads = canFluidFlowReads;
+        if(reads == null) canFluidFlowReads = reads = new byte[readCacheCells * EnumFacing.VALUES.length];
 
         final int slot = index * EnumFacing.VALUES.length + side.getIndex();
         if(reads[slot] == UNKNOWN) reads[slot] = IFluidNeighborInfo.super.canFluidFlowI(xi, yi, zi, side) ? TRUE : FALSE;

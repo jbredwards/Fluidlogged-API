@@ -98,7 +98,11 @@ public class FluidCache extends IBlockAccessWrapper.Impl
 
     @Nonnull
     public FluidState getFluidOrReal(final int x, final int y, final int z) {
-        return FluidloggedUtils.getFluidState(this, mutablePos.setPos(x, y, z));
+        @Nonnull final ICubeData cube = getCubeData(x >> 4, y >> 4, z >> 4);
+        if(cube == ICubeData.EMPTY) return FluidloggedUtils.getFluidState(this, mutablePos.setPos(x, y, z));
+
+        @Nonnull final IBlockState state = cube.getBlockState(x, y, z);
+        return FluidloggedUtils.isFluid(state) ? FluidState.of(state) : cube.getFluidState(x, y, z);
     }
 
     @Nonnull

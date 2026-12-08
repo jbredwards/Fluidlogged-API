@@ -102,8 +102,8 @@ public interface IFluidNeighborInfo extends IBlockAccessWrapper
     }
 
     default boolean canFluidConnectI(final int xi, final int yi, final int zi, @Nonnull final EnumFacing side) {
-        @Nonnull final BlockPos pos = new BlockPos(getXIB(xi), getYIB(yi), getZIB(zi)); // this is dumb, but without it corner rendering breaks for some reason
-        return FluidloggedUtils.canFluidConnect(getCache(), pos, getCache().getBlockState(pos), side);
+        @Nonnull final BlockPos pos = new BlockPos(getXIB(xi), getYIB(yi), getZIB(zi)); // reusing the cache's mutable pos breaks corner rendering
+        return FluidloggedUtils.canFluidConnect(getCache(), pos, getBlockStateI(xi, yi, zi), side);
     }
 
     default boolean canFluidFlowI(final int xi, final int yi, final int zi, @Nonnull final EnumFacing side) {
@@ -126,12 +126,12 @@ public interface IFluidNeighborInfo extends IBlockAccessWrapper
 
     @Nonnull
     default IBlockState getBlockState(final int x, final int y, final int z) {
-        return getCache().getBlockState(getXB(x), getYB(y), getZB(z));
+        return getBlockStateI(getXI(x), getYI(y), getZI(z));
     }
 
     @Nonnull
     default FluidState getFluidState(final int x, final int y, final int z) {
-        return getCache().getFluidOrReal(getXB(x), getYB(y), getZB(z));
+        return getFluidStateI(getXI(x), getYI(y), getZI(z));
     }
 
     default boolean canFluidConnect(final int x, final int y, final int z, @Nonnull final EnumFacing side) {
