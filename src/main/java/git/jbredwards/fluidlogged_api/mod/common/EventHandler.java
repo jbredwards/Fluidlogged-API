@@ -28,6 +28,7 @@ import git.jbredwards.fluidlogged_api.mod.common.capability.cubicchunks.FluidSta
 import git.jbredwards.fluidlogged_api.mod.common.config.FluidloggedAPIConfig;
 import git.jbredwards.fluidlogged_api.mod.common.config.FluidloggedAPIConfigs;
 import git.jbredwards.fluidlogged_api.mod.common.config.util.ConfigPredicate;
+import git.jbredwards.fluidlogged_api.mod.common.fluid.handler.FluidTickThrottle;
 import git.jbredwards.fluidlogged_api.mod.common.message.CMessageSyncGameRule;
 import git.jbredwards.fluidlogged_api.mod.common.message.SMessageSyncConfigs;
 import git.jbredwards.fluidlogged_api.mod.common.message.SMessageSyncFluidStates;
@@ -43,6 +44,7 @@ import net.minecraftforge.common.config.Config;
 import net.minecraftforge.common.config.ConfigManager;
 import net.minecraftforge.event.AttachCapabilitiesEvent;
 import net.minecraftforge.event.GameRuleChangeEvent;
+import net.minecraftforge.event.terraingen.PopulateChunkEvent;
 import net.minecraftforge.event.world.ChunkWatchEvent;
 import net.minecraftforge.event.world.WorldEvent;
 import net.minecraftforge.fml.client.event.ConfigChangedEvent;
@@ -74,6 +76,16 @@ public final class EventHandler
     @SubscribeEvent(priority = EventPriority.LOWEST)
     static void forceForgeCascadingFix(@Nonnull final ConfigChangedEvent.PostConfigChangedEvent event) {
         ForgeModContainer.fixVanillaCascading = true;
+    }
+
+    @SubscribeEvent
+    static void trackChunkGeneration(@Nonnull final PopulateChunkEvent.Post event) {
+        FluidTickThrottle.onChunkGenerated(event.getWorld());
+    }
+
+    @SubscribeEvent
+    static void clearFluidTickThrottle(@Nonnull final WorldEvent.Unload event) {
+        FluidTickThrottle.onWorldUnload(event.getWorld());
     }
 
     @SubscribeEvent(priority = EventPriority.HIGH)

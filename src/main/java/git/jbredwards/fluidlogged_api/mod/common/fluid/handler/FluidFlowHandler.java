@@ -109,6 +109,7 @@ public final class FluidFlowHandler
         final int flowCost = originState.getFlowCost(world);
         final int slopeDist = originState.getQuantaPerBlock() >> flowCost;
         if(world.isRemote || !world.isAreaLoaded(origin, slopeDist) || !originState.isValid()) return;
+        if(FluidTickThrottle.shouldDefer(world, origin, originState.getBlock(), world.rand)) return;
 
         @Nonnull final IFluidUpdateHelper helper = new IFluidUpdateHelper.Forge(world, origin, originState, slopeDist);
 
@@ -191,6 +192,7 @@ public final class FluidFlowHandler
         final int flowCost = originState.getFlowCost(world);
         final int slopeDist = originState.getQuantaPerBlock() >> flowCost;
         if(world.isRemote || !world.isAreaLoaded(origin, slopeDist)) return;
+        if(FluidTickThrottle.shouldDefer(world, origin, originState.getBlock(), rand)) return;
 
         @Nonnull final IFluidUpdateHelper helper = new IFluidUpdateHelper.Vanilla(world, origin, originState, slopeDist);
         int tickRate = originState.getBlock().tickRate(world);
@@ -287,6 +289,8 @@ public final class FluidFlowHandler
     // ================
 
     public static void updateFinite(@Nonnull final World world, @Nonnull final BlockPos origin, @Nonnull final FluidState originState, @Nonnull final Random rand) {
+        if(FluidTickThrottle.shouldDefer(world, origin, originState.getBlock(), rand)) return;
+
         final int tickRate = originState.getBlock().tickRate(world);
 
         boolean changed = false;
