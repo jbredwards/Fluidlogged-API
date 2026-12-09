@@ -220,38 +220,50 @@ public final class PluginEntity implements IASMPlugin
 
             if(entity.world.isAreaLoaded(start, end)) {
                 @Nonnull final ChunkCache access = new ChunkCache(entity.world, start, end, 0);
-                BlockPos.getAllInBoxMutable(start, end).forEach(pos -> {
-                    // for IBlockState
-                    @Nonnull final IBlockState state = access.getBlockState(pos);
-                    if(!Boolean.FALSE.equals(state.getBlock().isAABBInsideLiquid(entity.world, pos, entity.getEntityBoundingBox()))) {
-                        try {
-                            state.getBlock().onEntityCollision(entity.world, pos, state, entity);
-                            ((PluginEntity.Accessor)entity).onInsideBlock_Public(state);
-                        }
-                        catch(@Nonnull final Throwable t) {
-                            @Nonnull final CrashReport report = CrashReport.makeCrashReport(t, "Colliding entity with block");
-                            CrashReportCategory.addBlockInfo(report.makeCategory("Block being collided with"), pos, state);
-                            throw new ReportedException(report);
+                @Nonnull final PluginEntity.Accessor accessor = (PluginEntity.Accessor)entity;
+                @Nonnull final BlockPos.MutableBlockPos pos = new BlockPos.MutableBlockPos();
+
+                final int minX = Math.min(start.getX(), end.getX()), minY = Math.min(start.getY(), end.getY()), minZ = Math.min(start.getZ(), end.getZ());
+                final int maxX = Math.max(start.getX(), end.getX()), maxY = Math.max(start.getY(), end.getY()), maxZ = Math.max(start.getZ(), end.getZ());
+
+                for(int z = minZ; z <= maxZ; z++) {
+                    for(int y = minY; y <= maxY; y++) {
+                        for(int x = minX; x <= maxX; x++) {
+                            pos.setPos(x, y, z);
+
+                            @Nonnull final IBlockState state = access.getBlockState(pos);
+                            if(!Boolean.FALSE.equals(state.getBlock().isAABBInsideLiquid(entity.world, pos, entity.getEntityBoundingBox()))) {
+                                try {
+                                    state.getBlock().onEntityCollision(entity.world, pos, state, entity);
+                                    accessor.onInsideBlock_Public(state);
+                                }
+                                catch(@Nonnull final Throwable t) {
+                                    @Nonnull final CrashReport report = CrashReport.makeCrashReport(t, "Colliding entity with block");
+                                    CrashReportCategory.addBlockInfo(report.makeCategory("Block being collided with"), pos, state);
+                                    throw new ReportedException(report);
+                                }
+                            }
+
+                            @Nonnull final FluidState fluid = FluidState.get(access, pos);
+                            if(fluid != FluidState.EMPTY) {
+                                @Nonnull final IBlockState fluidState = fluid.getState();
+                                if(!Boolean.FALSE.equals(fluidState.getBlock().isAABBInsideLiquid(entity.world, pos, entity.getEntityBoundingBox()))) {
+                                    try {
+                                        fluidState.getBlock().onEntityCollision(entity.world, pos, fluidState, entity);
+                                        accessor.onInsideBlock_Public(fluidState);
+                                    }
+                                    catch(@Nonnull final Throwable t) {
+                                        @Nonnull final CrashReport report = CrashReport.makeCrashReport(t, "Colliding entity with fluid");
+                                        CrashReportCategory.addBlockInfo(report.makeCategory("Fluid being collided with"), pos, fluidState);
+                                        throw new ReportedException(report);
+                                    }
+                                }
+                            }
+
+                            if(FluidloggedAPI.isImmersiveEngineering) IEHooks.doBlockCollision(entity, pos);
                         }
                     }
-
-                    // for FluidState
-                    @Nonnull final IBlockState fluidState = FluidState.get(access, pos).getState();
-                    if(!Boolean.FALSE.equals(fluidState.getBlock().isAABBInsideLiquid(entity.world, pos, entity.getEntityBoundingBox()))) {
-                        try {
-                            fluidState.getBlock().onEntityCollision(entity.world, pos, fluidState, entity);
-                            ((PluginEntity.Accessor)entity).onInsideBlock_Public(fluidState);
-                        }
-                        catch(@Nonnull final Throwable t) {
-                            @Nonnull final CrashReport report = CrashReport.makeCrashReport(t, "Colliding entity with fluid");
-                            CrashReportCategory.addBlockInfo(report.makeCategory("Fluid being collided with"), pos, fluidState);
-                            throw new ReportedException(report);
-                        }
-                    }
-
-                    // for Immersive Engineering
-                    if(FluidloggedAPI.isImmersiveEngineering) { IEHooks.doBlockCollision(entity, pos); }
-                });
+                }
             }
 
             start.release();

@@ -576,7 +576,7 @@ public final class PluginWorld implements IASMPlugin
                         }
 
                         @Nonnull final FluidState fluidState = cache.getFluidState(x, y, z);
-                        result = fluidState.getBlock().isEntityInsideMaterial(cache, pos, fluidState.getState(), entity, maxY, material, false);
+                        result = fluidState == FluidState.EMPTY ? null : fluidState.getBlock().isEntityInsideMaterial(cache, pos, fluidState.getState(), entity, maxY, material, false);
                         if(result != null) {
                             if(result) {
                                 anyFound = true;

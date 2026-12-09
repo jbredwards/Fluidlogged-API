@@ -510,19 +510,23 @@ public final class FluidloggedUtils
      * @author jbred
      */
     public static boolean canFluidFlow(@Nonnull final IBlockAccess access, @Nonnull BlockPos pos, @Nonnull final IBlockState here, @Nonnull final EnumFacing side) {
-        @Nonnull IBlockState actualState;
-        try { actualState = here.getActualState(access, pos); }
-        // some mods don't support `getActualState` before block placement
-        catch(@Nonnull final Throwable t) { actualState = here; }
+        return canFluidFlow(access, pos, here, getActualState(access, pos, here), side);
+    }
 
-        // config override
+    public static boolean canFluidFlow(@Nonnull final IBlockAccess access, @Nonnull final BlockPos pos, @Nonnull final IBlockState here, @Nonnull final IBlockState actualState, @Nonnull final EnumFacing side) {
         @Nullable final ICanFluidFlowHandler override = ICanFluidFlowHandler.Accessor.getOverride(actualState);
         if(override != null) return override.canFluidFlow(access, pos, actualState, side);
 
-        // built-in behavior
-        else return (here.getBlock() instanceof IFluidloggable)
+        return here.getBlock() instanceof IFluidloggable
                 ? ((IFluidloggable)here.getBlock()).canFluidFlow(access, pos, here, side)
                 : here.getBlockFaceShape(access, pos, side) != BlockFaceShape.SOLID;
+    }
+
+    @Nonnull
+    public static IBlockState getActualState(@Nonnull final IBlockAccess access, @Nonnull final BlockPos pos, @Nonnull final IBlockState here) {
+        try { return here.getActualState(access, pos); }
+        // some mods don't support `getActualState` before block placement
+        catch(@Nonnull final Throwable t) { return here; }
     }
 
     /**
