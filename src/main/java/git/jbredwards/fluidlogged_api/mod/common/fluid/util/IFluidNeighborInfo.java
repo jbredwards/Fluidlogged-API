@@ -16,7 +16,6 @@
 
 package git.jbredwards.fluidlogged_api.mod.common.fluid.util;
 
-import git.jbredwards.fluidlogged_api.api.block.IFluidloggable;
 import git.jbredwards.fluidlogged_api.api.util.FluidState;
 import git.jbredwards.fluidlogged_api.api.util.FluidloggedUtils;
 import git.jbredwards.fluidlogged_api.api.world.IBlockAccessWrapper;
@@ -104,21 +103,12 @@ public interface IFluidNeighborInfo extends IBlockAccessWrapper
 
     default boolean canFluidConnectI(final int xi, final int yi, final int zi, @Nonnull final EnumFacing side) {
         @Nonnull final BlockPos pos = new BlockPos(getXIB(xi), getYIB(yi), getZIB(zi)); // reusing the cache's mutable pos breaks corner rendering
-        @Nonnull final IBlockState here = getBlockStateI(xi, yi, zi);
-        return here.getBlock() instanceof IFluidloggable
-                ? ((IFluidloggable)here.getBlock()).canFluidConnect(getCache(), pos, here, side)
-                : FluidloggedUtils.canFluidFlow(getCache(), pos, here, getActualStateI(xi, yi, zi, pos, here), side);
+        return FluidloggedUtils.canFluidConnect(getCache(), pos, getBlockStateI(xi, yi, zi), side);
     }
 
     default boolean canFluidFlowI(final int xi, final int yi, final int zi, @Nonnull final EnumFacing side) {
         @Nonnull final BlockPos pos = new BlockPos(getXIB(xi), getYIB(yi), getZIB(zi)); // reusing the cache's mutable pos breaks corner rendering
-        @Nonnull final IBlockState here = getBlockStateI(xi, yi, zi);
-        return FluidloggedUtils.canFluidFlow(getCache(), pos, here, getActualStateI(xi, yi, zi, pos, here), side);
-    }
-
-    @Nonnull
-    default IBlockState getActualStateI(final int xi, final int yi, final int zi, @Nonnull final BlockPos pos, @Nonnull final IBlockState here) {
-        return FluidloggedUtils.getActualState(getCache(), pos, here);
+        return FluidloggedUtils.canFluidFlow(getCache(), pos, getBlockStateI(xi, yi, zi), side);
     }
 
     default boolean isAirBlockI(final int xi, final int yi, final int zi) {

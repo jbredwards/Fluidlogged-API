@@ -166,7 +166,7 @@ public final class FluidloggedAPIConfig
 
     @Config.RangeInt(min = 1, max = 1200)
     @Config.LangKey("configgui.fluidlogged_api.general.fluidTickThrottleDelay")
-    public static int fluidTickThrottleDelay = 40;
+    public static int fluidTickThrottleDelay = 100;
 
     @Config.RangeInt(min = 0, max = 512)
     @Config.LangKey("configgui.fluidlogged_api.general.fluidTickThrottleProtectRadius")

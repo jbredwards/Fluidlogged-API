@@ -42,7 +42,6 @@ public class FluidNeighborInfo implements IFluidNeighborInfo
     public final int originX, originY, originZ;
 
     @Nullable protected IBlockState[] blockStateReads;
-    @Nullable protected IBlockState[] actualStateReads;
     @Nullable protected FluidState[] fluidStateReads;
     @Nullable protected byte[] canFluidFlowReads;
     protected int readCacheDepth, readCacheDiamX, readCacheDiamY, readCacheDiamZ, readCacheCells;
@@ -102,7 +101,6 @@ public class FluidNeighborInfo implements IFluidNeighborInfo
         readCacheDepth = 0;
         readCacheEnabled = false;
         blockStateReads = null;
-        actualStateReads = null;
         fluidStateReads = null;
         canFluidFlowReads = null;
     }
@@ -125,20 +123,6 @@ public class FluidNeighborInfo implements IFluidNeighborInfo
         @Nullable IBlockState state = reads[index];
         if(state == null) reads[index] = state = IFluidNeighborInfo.super.getBlockStateI(xi, yi, zi);
         return state;
-    }
-
-    @Nonnull
-    @Override
-    public IBlockState getActualStateI(final int xi, final int yi, final int zi, @Nonnull final BlockPos pos, @Nonnull final IBlockState here) {
-        final int index = getReadCacheIndex(xi, yi, zi);
-        if(index < 0) return IFluidNeighborInfo.super.getActualStateI(xi, yi, zi, pos, here);
-
-        @Nullable IBlockState[] reads = actualStateReads;
-        if(reads == null) actualStateReads = reads = new IBlockState[readCacheCells];
-
-        @Nullable IBlockState actualState = reads[index];
-        if(actualState == null) reads[index] = actualState = IFluidNeighborInfo.super.getActualStateI(xi, yi, zi, pos, here);
-        return actualState;
     }
 
     @Nonnull
