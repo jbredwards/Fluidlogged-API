@@ -275,10 +275,17 @@ public final class FluidExtendedStateHandler
             if(!state.shouldSideBeRenderedCache[side.getIndex()]) continue;
 
             final int xi = side.getXOffset() + 1, zi = side.getZOffset() + 1;
-            state.flushSides[i] = isPureFluid && neighborInfo.isAirBlockI(xi, 1, zi);
+            state.flushSides[i] = isPureFluid && (neighborInfo.isAirBlockI(xi, 1, zi) || winsFluidInterface(neighborInfo, xi, zi));
             state.extendedBottoms[i] = state.flushSides[i] && connectsBelow && neighborInfo.isCompatibleFluidI(xi, 0, zi)
                     && !shouldFluidSideBeRendered(neighborInfo, 1, 0, 1, side);
         }
+    }
+
+    static boolean winsFluidInterface(@Nonnull final ISpecializedFluidNeighborInfo neighborInfo, final int xi, final int zi) {
+        if(!FluidloggedUtils.isFluid(neighborInfo.getBlockStateI(xi, 1, zi)) || neighborInfo.isCompatibleFluidI(xi, 1, zi)) return false;
+
+        @Nonnull final FluidState neighbor = neighborInfo.getFluidStateI(xi, 1, zi);
+        return !neighbor.isEmpty() && neighborInfo.getOrigin().getFluid().getName().compareTo(neighbor.getFluid().getName()) < 0;
     }
 
     static boolean shouldFluidSideBeRendered(@Nonnull final IFluidNeighborInfo neighborInfo, @Nonnull final EnumFacing side) {
