@@ -21,6 +21,7 @@ import com.google.common.cache.CacheLoader;
 import com.google.common.collect.ImmutableMap;
 import git.jbredwards.fluidlogged_api.mod.FluidloggedAPI;
 import git.jbredwards.fluidlogged_api.mod.asm.plugins.forge.PluginBlockFluidBase;
+import git.jbredwards.fluidlogged_api.mod.common.config.FluidloggedAPIConfig;
 import git.jbredwards.fluidlogged_api.mod.common.fluid.handler.FluidExtendedStateHandler;
 import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.renderer.block.model.BakedQuad;
@@ -146,7 +147,7 @@ public class BakedModelFluid implements IBakedModel
 
                     final List<BakedQuad> quads = new ArrayList<>(1);
                     quads.add(buildQuad(top, topSprite, gas, false, topX, topY, topZ, topU, topV));
-                    if(key.renderUnder()) quads.add(buildQuad(top, topSprite, !gas, true, topX, topY, topZ, topU, topV));
+                    if(key.renderUnder()) quads.add(buildQuad(top, topSprite, !gas, !key.coplanarBacks(), topX, topY, topZ, topU, topV));
 
                     ret[side.getIndex()] = Collections.unmodifiableList(quads);
                 }
@@ -159,20 +160,28 @@ public class BakedModelFluid implements IBakedModel
                 final int hi = side.getHorizontalIndex();
                 final boolean useOverlay = overlay != null && sideOverlays[hi];
                 final int si = WSEN[hi];
-                final float inset = key.flushSide(hi) ? 0 : eps;
+                final boolean alongX = side.getAxis() == EnumFacing.Axis.Z;
+                final float[] insets = { key.flushEnd(hi, 0) ? 0 : eps, key.flushEnd(hi, 1) ? 0 : eps };
+                final float[] extensions = { key.extendedEnd(hi, 0) ? eps : 0, key.extendedEnd(hi, 1) ? eps : 0 };
                 final float bottomExtension = key.extendedBottom(hi) ? 1 - FluidExtendedStateHandler.CLAMPED_CORNER : 0;
 
                 final float[] y = new float[4];
                 for(int i = 0; i < 4; i++) y[i] = gas ? 1 - levelCorners[i] : levelCorners[i];
 
-                final VertexParameter sideX = j -> fixTextureFightingX(x[(si + x[j]) & 3], side, inset);
+                final VertexParameter sideX = j -> {
+                    final int i = (si + x[j]) & 3;
+                    return alongX ? extend(x[i], extensions) : fixTextureFightingX(x[i], side, insets[z[i]]);
+                };
                 final VertexParameter sideY = j -> z[j] == 0 ? (gas ? 1 + bottomExtension : -bottomExtension) : y[(si + x[j]) & 3];
-                final VertexParameter sideZ = j -> fixTextureFightingZ(z[(si + x[j]) & 3], side, inset);
+                final VertexParameter sideZ = j -> {
+                    final int i = (si + x[j]) & 3;
+                    return alongX ? fixTextureFightingZ(z[i], side, insets[x[i]]) : extend(z[i], extensions);
+                };
                 final VertexParameter sideU = j -> x[j] << 3;
                 final VertexParameter sideV = j -> (gas ? sideY.get(j) : 1 - sideY.get(j)) * 8;
 
                 final List<BakedQuad> quads = new ArrayList<>(1);
-                if(!useOverlay) quads.add(buildQuad(side, flowing, gas, true, sideX, sideY, sideZ, sideU, sideV));
+                if(!useOverlay) quads.add(buildQuad(side, flowing, gas, !key.coplanarBacks(), sideX, sideY, sideZ, sideU, sideV));
                 quads.add(buildQuad(side, useOverlay ? overlay : flowing, !gas, false, sideX, sideY, sideZ, sideU, sideV));
 
                 ret[side.getIndex()] = Collections.unmodifiableList(quads);
@@ -293,6 +302,10 @@ public class BakedModelFluid implements IBakedModel
         return state;
     }
 
+    protected static float extend(final int coordinate, @Nonnull final float[] extensions) {
+        return coordinate == 0 ? -extensions[0] : 1 + extensions[1];
+    }
+
     public static float fixTextureFightingX(float old, @Nonnull EnumFacing side) {
         return fixTextureFightingX(old, side, eps);
     }
@@ -317,6 +330,7 @@ public class BakedModelFluid implements IBakedModel
         @Nonnull
         public final int[] cornerHeights = new int[4];
         public final int serializedProps;
+        public final int gapProps;
 
         @Nullable
         public final EnumFacing sideToBuild; // only not null if the cache isn't being used (for testing purposes)
@@ -326,15 +340,8 @@ public class BakedModelFluid implements IBakedModel
                     | (Boolean.TRUE.equals(state.sideOverlays[0]) ? 1 << 12 : 0)
                     | (Boolean.TRUE.equals(state.sideOverlays[1]) ? 1 << 13 : 0)
                     | (Boolean.TRUE.equals(state.sideOverlays[2]) ? 1 << 14 : 0)
-                    | (Boolean.TRUE.equals(state.sideOverlays[3]) ? 1 << 15 : 0)
-                    | (state.flushSides[0] ? 1 << 16 : 0)
-                    | (state.flushSides[1] ? 1 << 17 : 0)
-                    | (state.flushSides[2] ? 1 << 18 : 0)
-                    | (state.flushSides[3] ? 1 << 19 : 0)
-                    | (state.extendedBottoms[0] ? 1 << 20 : 0)
-                    | (state.extendedBottoms[1] ? 1 << 21 : 0)
-                    | (state.extendedBottoms[2] ? 1 << 22 : 0)
-                    | (state.extendedBottoms[3] ? 1 << 23 : 0);
+                    | (Boolean.TRUE.equals(state.sideOverlays[3]) ? 1 << 15 : 0);
+            gapProps = gapFixBits(state);
             cornerHeights[0] = Float.floatToRawIntBits(state.levelCorners[0]);
             cornerHeights[1] = Float.floatToRawIntBits(state.levelCorners[1]);
             cornerHeights[2] = Float.floatToRawIntBits(state.levelCorners[2]);
@@ -344,8 +351,21 @@ public class BakedModelFluid implements IBakedModel
 
         public int flowDirection() { return (serializedProps & 2047) - 1024; }
         public boolean renderUnder() { return (serializedProps & (1 << 11)) != 0; }
-        public boolean flushSide(final int horizontalIndex) { return (serializedProps >> (16 + horizontalIndex) & 1) != 0; }
-        public boolean extendedBottom(final int horizontalIndex) { return (serializedProps >> (20 + horizontalIndex) & 1) != 0; }
+        public boolean flushEnd(final int horizontalIndex, final int end) { return (gapProps >> (horizontalIndex * 2 + end) & 1) != 0; }
+        public boolean extendedBottom(final int horizontalIndex) { return (gapProps >> (8 + horizontalIndex) & 1) != 0; }
+        public boolean extendedEnd(final int horizontalIndex, final int end) { return (gapProps >> (12 + horizontalIndex * 2 + end) & 1) != 0; }
+        public boolean coplanarBacks() { return (gapProps & (1 << 20)) != 0; }
+
+        static int gapFixBits(@Nonnull final FluidExtendedStateHandler.FluidExtendedBlockState state) {
+            int bits = FluidloggedAPIConfig.fixFluidGaps ? 1 << 20 : 0;
+            for(int i = 0; i < 8; i++) {
+                if(state.flushEnds[i]) bits |= 1 << i;
+                if(state.extendedEnds[i]) bits |= 1 << (12 + i);
+            }
+
+            for(int i = 0; i < 4; i++) if(state.extendedBottoms[i]) bits |= 1 << (8 + i);
+            return bits;
+        }
 
         @Nonnull
         public boolean[] sideOverlays() {
@@ -371,19 +391,20 @@ public class BakedModelFluid implements IBakedModel
         public boolean equals(@Nullable final Object o) {
             if(this == o) return true;
             else if(o == null || getClass() != o.getClass()) return false;
-            else return serializedProps == ((SerializedProps)o).serializedProps && Arrays.equals(cornerHeights, ((SerializedProps)o).cornerHeights);
+            else return serializedProps == ((SerializedProps)o).serializedProps && gapProps == ((SerializedProps)o).gapProps && Arrays.equals(cornerHeights, ((SerializedProps)o).cornerHeights);
         }
 
         @Override
         public int hashCode() {
             int result = Arrays.hashCode(cornerHeights);
             result = 31 * result + Integer.hashCode(serializedProps);
+            result = 31 * result + Integer.hashCode(gapProps);
             return result;
         }
 
         @Override
         public int compareTo(@Nonnull final SerializedProps o) {
-            return new CompareToBuilder().append(serializedProps, o.serializedProps).append(cornerHeights, o.cornerHeights).toComparison();
+            return new CompareToBuilder().append(serializedProps, o.serializedProps).append(gapProps, o.gapProps).append(cornerHeights, o.cornerHeights).toComparison();
         }
     }
 }

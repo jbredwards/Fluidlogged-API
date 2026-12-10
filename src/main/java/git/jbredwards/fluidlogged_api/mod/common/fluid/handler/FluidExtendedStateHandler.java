@@ -265,7 +265,6 @@ public final class FluidExtendedStateHandler
     }
 
     static void calcSideGapFixes(@Nonnull final ISpecializedFluidNeighborInfo neighborInfo, @Nonnull final FluidExtendedBlockState state) {
-        final boolean isPureFluid = FluidloggedUtils.isFluid(neighborInfo.getBlockStateI(1, 1, 1));
         final boolean connectsBelow = neighborInfo.isCompatibleFluidI(1, 0, 1)
                 && neighborInfo.canFluidConnectI(1, 1, 1, neighborInfo.getOrigin().getDownDensityFace())
                 && neighborInfo.canFluidConnectI(1, 0, 1, neighborInfo.getOrigin().getUpDensityFace());
@@ -274,11 +273,34 @@ public final class FluidExtendedStateHandler
             @Nonnull final EnumFacing side = EnumFacing.HORIZONTALS[i];
             if(!state.shouldSideBeRenderedCache[side.getIndex()]) continue;
 
+            final boolean isFlush = isWallFlush(neighborInfo, 1, 1, side);
+            for(int end = 0; end < 2; end++) {
+                @Nonnull final EnumFacing along = side.getAxis() == EnumFacing.Axis.Z
+                        ? (end == 0 ? EnumFacing.WEST : EnumFacing.EAST)
+                        : (end == 0 ? EnumFacing.NORTH : EnumFacing.SOUTH);
+
+                final int xi = along.getXOffset() + 1, zi = along.getZOffset() + 1;
+                final boolean continues = neighborInfo.isCompatibleFluidI(xi, 1, zi) && shouldFluidSideBeRendered(neighborInfo, xi, 1, zi, side);
+                state.flushEnds[i * 2 + end] = isFlush && (!continues || isWallFlush(neighborInfo, xi, zi, side));
+
+                if(neighborInfo.isCompatibleFluidI(xi, 1, zi) && !continues) {
+                    final int cornerXi = xi + side.getXOffset(), cornerZi = zi + side.getZOffset();
+                    if(neighborInfo.isCompatibleFluidI(cornerXi, 1, cornerZi) && shouldFluidSideBeRendered(neighborInfo, cornerXi, 1, cornerZi, along.getOpposite()))
+                        state.extendedEnds[i * 2 + end] = !isWallFlush(neighborInfo, cornerXi, cornerZi, along.getOpposite());
+                }
+            }
+
             final int xi = side.getXOffset() + 1, zi = side.getZOffset() + 1;
-            state.flushSides[i] = isPureFluid && (neighborInfo.isAirBlockI(xi, 1, zi) || winsFluidInterface(neighborInfo, xi, zi));
-            state.extendedBottoms[i] = state.flushSides[i] && connectsBelow && neighborInfo.isCompatibleFluidI(xi, 0, zi)
-                    && !shouldFluidSideBeRendered(neighborInfo, 1, 0, 1, side);
+            state.extendedBottoms[i] = state.flushEnds[i * 2] && state.flushEnds[i * 2 + 1] && connectsBelow
+                    && neighborInfo.isCompatibleFluidI(xi, 0, zi) && !shouldFluidSideBeRendered(neighborInfo, 1, 0, 1, side);
         }
+    }
+
+    static boolean isWallFlush(@Nonnull final ISpecializedFluidNeighborInfo neighborInfo, final int cellXi, final int cellZi, @Nonnull final EnumFacing side) {
+        if(!FluidloggedUtils.isFluid(neighborInfo.getBlockStateI(cellXi, 1, cellZi))) return false;
+
+        final int xi = cellXi + side.getXOffset(), zi = cellZi + side.getZOffset();
+        return neighborInfo.isAirBlockI(xi, 1, zi) || winsFluidInterface(neighborInfo, xi, zi);
     }
 
     static boolean winsFluidInterface(@Nonnull final ISpecializedFluidNeighborInfo neighborInfo, final int xi, final int zi) {
@@ -313,7 +335,8 @@ public final class FluidExtendedStateHandler
         public final Boolean[] sideOverlays = new Boolean[4];
 
         public final boolean[] shouldSideBeRenderedCache = new boolean[6];
-        public final boolean[] flushSides = new boolean[4];
+        public final boolean[] flushEnds = new boolean[8];
+        public final boolean[] extendedEnds = new boolean[8];
         public final boolean[] extendedBottoms = new boolean[4];
         public boolean renderUnder;
 
@@ -372,7 +395,8 @@ public final class FluidExtendedStateHandler
                 System.arraycopy(levelCorners, 0, newState.levelCorners, 0, 4);
                 System.arraycopy(sideOverlays, 0, newState.sideOverlays, 0, 4);
                 System.arraycopy(shouldSideBeRenderedCache, 0, newState.shouldSideBeRenderedCache, 0, 6);
-                System.arraycopy(flushSides, 0, newState.flushSides, 0, 4);
+                System.arraycopy(flushEnds, 0, newState.flushEnds, 0, 8);
+                System.arraycopy(extendedEnds, 0, newState.extendedEnds, 0, 8);
                 System.arraycopy(extendedBottoms, 0, newState.extendedBottoms, 0, 4);
                 return newState;
             }
