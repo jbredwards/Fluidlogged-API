@@ -120,6 +120,9 @@ public final class FluidloggedAPIConfig
     @Config.LangKey("configgui.fluidlogged_api.general.fancyFluidRenderer")
     public static boolean fancyFluidRenderer = true;
 
+    @Config.LangKey("configgui.fluidlogged_api.general.fixFluidGaps")
+    public static boolean fixFluidGaps = true;
+
     @Config.LangKey("configgui.fluidlogged_api.general.fixBadFluidMixing")
     public static boolean fixBadFluidMixing = true;
 

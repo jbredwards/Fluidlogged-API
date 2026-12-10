@@ -155,17 +155,19 @@ public class BakedModelFluid implements IBakedModel
                 else ret[side.getIndex()] = Collections.singletonList(buildQuad(side, still, gas, false, i -> z[i], i -> gas ? 1 - eps : eps, i -> x[i], i -> z[i] << 4, i -> x[i] << 4));
             }
 
-            // sides
             else {
-                final boolean useOverlay = overlay != null && sideOverlays[side.getHorizontalIndex()];
-                final int si = WSEN[side.getHorizontalIndex()]; // local var for lambda capture
+                final int hi = side.getHorizontalIndex();
+                final boolean useOverlay = overlay != null && sideOverlays[hi];
+                final int si = WSEN[hi];
+                final float inset = key.flushSide(hi) ? 0 : eps;
+                final float bottomExtension = key.extendedBottom(hi) ? 1 - FluidExtendedStateHandler.CLAMPED_CORNER : 0;
 
                 final float[] y = new float[4];
                 for(int i = 0; i < 4; i++) y[i] = gas ? 1 - levelCorners[i] : levelCorners[i];
 
-                final VertexParameter sideX = j -> fixTextureFightingX(x[(si + x[j]) & 3], side);
-                final VertexParameter sideY = j -> z[j] == 0 ? (gas ? 1 : 0) : y[(si + x[j]) & 3];
-                final VertexParameter sideZ = j -> fixTextureFightingZ(z[(si + x[j]) & 3], side);
+                final VertexParameter sideX = j -> fixTextureFightingX(x[(si + x[j]) & 3], side, inset);
+                final VertexParameter sideY = j -> z[j] == 0 ? (gas ? 1 + bottomExtension : -bottomExtension) : y[(si + x[j]) & 3];
+                final VertexParameter sideZ = j -> fixTextureFightingZ(z[(si + x[j]) & 3], side, inset);
                 final VertexParameter sideU = j -> x[j] << 3;
                 final VertexParameter sideV = j -> (gas ? sideY.get(j) : 1 - sideY.get(j)) * 8;
 
@@ -292,11 +294,19 @@ public class BakedModelFluid implements IBakedModel
     }
 
     public static float fixTextureFightingX(float old, @Nonnull EnumFacing side) {
-        return side.getAxis() == EnumFacing.Axis.Z ? old : old == 1 ? 1 - eps : eps;
+        return fixTextureFightingX(old, side, eps);
     }
 
     public static float fixTextureFightingZ(float old, @Nonnull EnumFacing side) {
-        return side.getAxis() == EnumFacing.Axis.X ? old : old == 1 ? 1 - eps : eps;
+        return fixTextureFightingZ(old, side, eps);
+    }
+
+    public static float fixTextureFightingX(float old, @Nonnull EnumFacing side, float inset) {
+        return side.getAxis() == EnumFacing.Axis.Z ? old : old == 1 ? 1 - inset : inset;
+    }
+
+    public static float fixTextureFightingZ(float old, @Nonnull EnumFacing side, float inset) {
+        return side.getAxis() == EnumFacing.Axis.X ? old : old == 1 ? 1 - inset : inset;
     }
 
     // maps vertex index to parameter value
@@ -316,7 +326,15 @@ public class BakedModelFluid implements IBakedModel
                     | (Boolean.TRUE.equals(state.sideOverlays[0]) ? 1 << 12 : 0)
                     | (Boolean.TRUE.equals(state.sideOverlays[1]) ? 1 << 13 : 0)
                     | (Boolean.TRUE.equals(state.sideOverlays[2]) ? 1 << 14 : 0)
-                    | (Boolean.TRUE.equals(state.sideOverlays[3]) ? 1 << 15 : 0);
+                    | (Boolean.TRUE.equals(state.sideOverlays[3]) ? 1 << 15 : 0)
+                    | (state.flushSides[0] ? 1 << 16 : 0)
+                    | (state.flushSides[1] ? 1 << 17 : 0)
+                    | (state.flushSides[2] ? 1 << 18 : 0)
+                    | (state.flushSides[3] ? 1 << 19 : 0)
+                    | (state.extendedBottoms[0] ? 1 << 20 : 0)
+                    | (state.extendedBottoms[1] ? 1 << 21 : 0)
+                    | (state.extendedBottoms[2] ? 1 << 22 : 0)
+                    | (state.extendedBottoms[3] ? 1 << 23 : 0);
             cornerHeights[0] = Float.floatToRawIntBits(state.levelCorners[0]);
             cornerHeights[1] = Float.floatToRawIntBits(state.levelCorners[1]);
             cornerHeights[2] = Float.floatToRawIntBits(state.levelCorners[2]);
@@ -326,6 +344,8 @@ public class BakedModelFluid implements IBakedModel
 
         public int flowDirection() { return (serializedProps & 2047) - 1024; }
         public boolean renderUnder() { return (serializedProps & (1 << 11)) != 0; }
+        public boolean flushSide(final int horizontalIndex) { return (serializedProps >> (16 + horizontalIndex) & 1) != 0; }
+        public boolean extendedBottom(final int horizontalIndex) { return (serializedProps >> (20 + horizontalIndex) & 1) != 0; }
 
         @Nonnull
         public boolean[] sideOverlays() {
