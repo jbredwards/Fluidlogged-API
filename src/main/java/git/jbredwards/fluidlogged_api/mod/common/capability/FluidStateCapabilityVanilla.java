@@ -62,11 +62,7 @@ public class FluidStateCapabilityVanilla implements IFluidStateCapability, IFlui
 
     @Override
     public boolean hasFluidState(final char serializedPos) {
-        final int y = serializedPos >> 8;
-        if(y < lowestYPos) return false;
-
-        final int ly = y - lowestYPos;
-        return layers.length > ly && layers[ly] != null && layers[ly].data[serializedPos & 255] != null;
+        return findFluidState(serializedPos) != null;
     }
 
     @Override
@@ -163,7 +159,20 @@ public class FluidStateCapabilityVanilla implements IFluidStateCapability, IFlui
     @Nonnull
     @Override
     public FluidState getFluidState(final char serializedPos, @Nonnull final FluidState fallback) {
-        return hasFluidState(serializedPos) ? getFluidState(serializedPos) : fallback;
+        @Nullable final FluidState fluidState = findFluidState(serializedPos);
+        return fluidState != null ? fluidState : fallback;
+    }
+
+    // Light engines read this from worker threads while the server thread writes it, so read each field once and never throw
+    @Nullable
+    private FluidState findFluidState(final char serializedPos) {
+        final FluidStateLayer[] layers = this.layers;
+        final int ly = (serializedPos >> 8) - lowestYPos;
+        if(ly < 0 || ly >= layers.length) return null;
+
+        @Nullable final FluidStateLayer layer = layers[ly];
+        if(layer == null) return null;
+        return layer.data[serializedPos & 255];
     }
 
     @Nonnull
