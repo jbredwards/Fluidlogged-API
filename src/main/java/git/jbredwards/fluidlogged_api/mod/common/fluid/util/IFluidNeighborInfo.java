@@ -88,6 +88,9 @@ public interface IFluidNeighborInfo extends IBlockAccessWrapper
     // index-relative functions
     // ------------------------
 
+    default void beginReadCache() {}
+    default void endReadCache() {}
+
     @Nonnull
     default IBlockState getBlockStateI(final int xi, final int yi, final int zi) {
         return getCache().getBlockState(getXIB(xi), getYIB(yi), getZIB(zi));
@@ -99,13 +102,18 @@ public interface IFluidNeighborInfo extends IBlockAccessWrapper
     }
 
     default boolean canFluidConnectI(final int xi, final int yi, final int zi, @Nonnull final EnumFacing side) {
-        @Nonnull final BlockPos pos = new BlockPos(getXIB(xi), getYIB(yi), getZIB(zi)); // this is dumb, but without it corner rendering breaks for some reason
-        return FluidloggedUtils.canFluidConnect(getCache(), pos, getCache().getBlockState(pos), side);
+        @Nonnull final BlockPos pos = new BlockPos(getXIB(xi), getYIB(yi), getZIB(zi)); // reusing the cache's mutable pos breaks corner rendering
+        return FluidloggedUtils.canFluidConnect(getCache(), pos, getBlockStateI(xi, yi, zi), side);
     }
 
     default boolean canFluidFlowI(final int xi, final int yi, final int zi, @Nonnull final EnumFacing side) {
-        @Nonnull final BlockPos pos = new BlockPos(getXIB(xi), getYIB(yi), getZIB(zi)); // this is dumb, but without it corner rendering breaks for some reason
-        return FluidloggedUtils.canFluidFlow(getCache(), pos, getCache().getBlockState(pos), side);
+        @Nonnull final BlockPos pos = new BlockPos(getXIB(xi), getYIB(yi), getZIB(zi)); // reusing the cache's mutable pos breaks corner rendering
+        return FluidloggedUtils.canFluidFlow(getCache(), pos, getBlockStateI(xi, yi, zi), side);
+    }
+
+    default boolean isAirBlockI(final int xi, final int yi, final int zi) {
+        @Nonnull final IBlockState state = getBlockStateI(xi, yi, zi);
+        return state.getBlock().isAir(state, getCache(), getPosIB(xi, yi, zi));
     }
 
     default boolean isCompatibleFluidI(final int xi, final int yi, final int zi) {
@@ -118,12 +126,12 @@ public interface IFluidNeighborInfo extends IBlockAccessWrapper
 
     @Nonnull
     default IBlockState getBlockState(final int x, final int y, final int z) {
-        return getCache().getBlockState(getXB(x), getYB(y), getZB(z));
+        return getBlockStateI(getXI(x), getYI(y), getZI(z));
     }
 
     @Nonnull
     default FluidState getFluidState(final int x, final int y, final int z) {
-        return getCache().getFluidOrReal(getXB(x), getYB(y), getZB(z));
+        return getFluidStateI(getXI(x), getYI(y), getZI(z));
     }
 
     default boolean canFluidConnect(final int x, final int y, final int z, @Nonnull final EnumFacing side) {

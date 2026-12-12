@@ -16,7 +16,6 @@
 
 package git.jbredwards.fluidlogged_api.mod.common.fluid.util;
 
-import com.google.common.primitives.Ints;
 import git.jbredwards.fluidlogged_api.api.util.FluidState;
 import git.jbredwards.fluidlogged_api.api.util.FluidloggedUtils;
 import git.jbredwards.fluidlogged_api.mod.common.config.FluidloggedAPIConfig;
@@ -62,19 +61,27 @@ public interface IFluidUpdateHelper extends ISpecializedFluidNeighborInfo
     // ------------------------
 
     default int calculateFlowCostI(final int xi, final int yi, final int zi, final int quantaPerBlock, final int flowMeta, final int flowCost, final int recurseDepth, @Nonnull final IntUnaryOperator downMeta, @Nonnull final EnumFacing checkedSide) {
-        int cost = DEFAULT_COST;
+        return calculateFlowCostI(xi, yi, zi, quantaPerBlock, flowMeta, flowCost, recurseDepth, downMeta, checkedSide, DEFAULT_COST);
+    }
 
+    default int calculateFlowCostI(final int xi, final int yi, final int zi, final int quantaPerBlock, final int flowMeta, final int flowCost, final int recurseDepth, @Nonnull final IntUnaryOperator downMeta, @Nonnull final EnumFacing checkedSide, final int maxCost) {
+        if(recurseDepth > maxCost) return DEFAULT_COST;
+
+        final int cappedLvl = Math.min(flowMeta + recurseDepth, quantaPerBlock - 1);
+        final int downLvl = downMeta.applyAsInt(cappedLvl);
+        final int maxRecurseDepth = quantaPerBlock >> flowCost;
+        @Nonnull final EnumFacing down = getOrigin().getDownDensityFace();
+
+        int cost = DEFAULT_COST;
         for(int adjSide = 0; adjSide < 4; adjSide++) {
             @Nonnull final EnumFacing side = EnumFacing.HORIZONTALS[adjSide];
             if(side != checkedSide) {
                 final int xio = xi + side.getXOffset(), zio = zi + side.getZOffset();
 
                 @Nonnull final FluidState fluid = getFluidStateI(xio, yi, zio);
-                final int cappedLvl = Math.min(flowMeta + recurseDepth, quantaPerBlock - 1);
-
                 if((!FluidloggedUtils.isCompatibleFluid(fluid, getOrigin()) || !fluid.isSource()) && canFlowIntoI(xi, yi, zi, cappedLvl, side, true, true)) {
-                    if(canFlowIntoI(xio, yi, zio, downMeta.applyAsInt(cappedLvl), getOrigin().getDownDensityFace(), true, true, true)) return recurseDepth;
-                    else if(recurseDepth < quantaPerBlock >> flowCost) cost = Math.min(cost, calculateFlowCostI(xio, yi, zio, quantaPerBlock, flowMeta, flowCost, recurseDepth + flowCost, downMeta, side.getOpposite()));
+                    if(canFlowIntoI(xio, yi, zio, downLvl, down, true, true, true)) return recurseDepth;
+                    else if(recurseDepth < maxRecurseDepth) cost = Math.min(cost, calculateFlowCostI(xio, yi, zio, quantaPerBlock, flowMeta, flowCost, recurseDepth + flowCost, downMeta, side.getOpposite(), Math.min(maxCost, cost)));
                 }
             }
         }
@@ -84,45 +91,49 @@ public interface IFluidUpdateHelper extends ISpecializedFluidNeighborInfo
 
     @Nonnull
     default int[] getOptimalFlowDirectionsI(final int xi, final int yi, final int zi, final int quantaPerBlock, final int flowMeta, final int flowCost, @Nonnull final IntUnaryOperator downMeta) {
-        @Nonnull final int[] adjFlowCost = new int[4];
+        beginReadCache();
 
+        final int downLvl = downMeta.applyAsInt(flowMeta);
+        @Nonnull final EnumFacing down = getOrigin().getDownDensityFace();
+        @Nonnull final int[] flowDirections = new int[4];
+
+        int min = DEFAULT_COST;
         for(int sideI = 0; sideI < 4; sideI++) {
-            adjFlowCost[sideI] = DEFAULT_COST;
+            int cost = DEFAULT_COST;
             @Nonnull final EnumFacing side = EnumFacing.HORIZONTALS[sideI];
             final int xio = xi + side.getXOffset(), zio = zi + side.getZOffset();
 
             @Nonnull final FluidState fluid = getFluidStateI(xio, yi, zio);
             if((!FluidloggedUtils.isCompatibleFluid(fluid, getOrigin()) || !fluid.isSource()) && canFlowIntoI(xi, yi, zi, flowMeta, side, true, true)) {
-                if(canFlowIntoI(xio, yi, zio, downMeta.applyAsInt(flowMeta), getOrigin().getDownDensityFace(), true, true, true)) adjFlowCost[sideI] = 0;
-                else adjFlowCost[sideI] = flowMeta < quantaPerBlock ? calculateFlowCostI(xio, yi, zio, quantaPerBlock, flowMeta, flowCost, flowCost, downMeta, side.getOpposite()) : DEFAULT_COST;
+                if(canFlowIntoI(xio, yi, zio, downLvl, down, true, true, true)) cost = 0;
+                else if(flowMeta < quantaPerBlock) cost = calculateFlowCostI(xio, yi, zio, quantaPerBlock, flowMeta, flowCost, flowCost, downMeta, side.getOpposite(), min);
             }
+
+            flowDirections[sideI] = cost;
+            min = Math.min(min, cost);
         }
 
-        @Nonnull final int[] isOptimalFlowDirection = new int[4];
-        final int min = Ints.min(adjFlowCost);
-        for(int sideI = 0; sideI < 4; sideI++) isOptimalFlowDirection[sideI] = adjFlowCost[sideI] == min ? flowMeta : -1;
+        for(int sideI = 0; sideI < 4; sideI++) flowDirections[sideI] = flowDirections[sideI] == min ? flowMeta : -1;
 
         // allow fluidlogged source blocks to be created while non-source fluidlogging is disabled
         if(!FluidloggedAPIConfig.nonSourceFluidlogging && FluidloggedUtils.canCreateSource(getOrigin().getState(), getCache().getWorld(), getPosIB(xi, yi, zi))) {
-            for(int sideI = 0; sideI < 4; sideI++) if(min == DEFAULT_COST || isOptimalFlowDirection[sideI] == -1 && canFluidFlowI(xi, yi, zi, EnumFacing.HORIZONTALS[sideI])) {
+            for(int sideI = 0; sideI < 4; sideI++) if(min == DEFAULT_COST || flowDirections[sideI] == -1 && canFluidFlowI(xi, yi, zi, EnumFacing.HORIZONTALS[sideI])) {
                 int adj = getOrigin().isSource() ? 1 : 0;
 
                 @Nonnull final EnumFacing side = EnumFacing.HORIZONTALS[sideI];
                 final int xio = xi + side.getXOffset(), zio = zi + side.getZOffset();
 
-                // check that this position is fluidloggable with a source block, and that it matches the criteria to become a source
                 if((getBlockStateI(xio, yi + getOrigin().getDensityDir(), zio).getMaterial().isSolid()
                 || !canFluidFlowI(xio, yi, zio, getOrigin().getDownDensityFace()) || isSourceI(xio, yi + getOrigin().getDensityDir(), zio, getOrigin().getUpDensityFace()))
                 && FluidloggedUtils.isStateFluidloggable(getBlockStateI(xio, yi, zio), getCache(), getPosIB(xio, yi, zio), getOrigin().toSource())) {
 
-                    // check neighbors
                     for(@Nonnull final EnumFacing sideA : EnumFacing.HORIZONTALS) {
                         if(sideA != side.getOpposite() && canFluidFlowI(xio, yi, zio, sideA)) {
                             final int xioA = xio + sideA.getXOffset(), zioA = zio + sideA.getZOffset();
 
                             @Nonnull final FluidState fluidState = getFluidStateI(xioA, yi, zioA);
                             if(fluidState.isSource() && FluidloggedUtils.isCompatibleFluid(getOrigin(), fluidState) && canFluidFlowI(xioA, yi, zioA, sideA.getOpposite()) && ++adj == 2) {
-                                isOptimalFlowDirection[sideI] = getOrigin().toSource().getLevel();
+                                flowDirections[sideI] = getOrigin().toSource().getLevel();
                                 break;
                             }
                         }
@@ -131,7 +142,8 @@ public interface IFluidUpdateHelper extends ISpecializedFluidNeighborInfo
             }
         }
 
-        return isOptimalFlowDirection;
+        endReadCache();
+        return flowDirections;
     }
 
     default boolean isSourceI(final int xi, final int yi, final int zi, @Nonnull final EnumFacing side) {
@@ -203,30 +215,6 @@ public interface IFluidUpdateHelper extends ISpecializedFluidNeighborInfo
         }
     }
 
-    default void resetDataAtI(final int xi, final int yi, final int zi) {
-        // @Nonnull final IBlockState oldState = getBlockStateI(xi, yi, zi);
-        /*final int index = getCache().getIndexI(xi, yi, zi);
-
-        getCache().fluids.remove(index);
-        getCache().states.remove(index);
-        getCache().tiles.remove(index);
-
-        for(int i = 0; i < 16; i++) {
-            getIsFluidloggable()[i * (getIsFluidloggable().length >> 4) + index] = null;
-            getIsReplaceable()[i * (getIsReplaceable().length >> 4) + index] = null;
-        }*/
-
-        /*if(oldState != getBlockStateI(xi, yi, zi)) {
-            for(int xo = Math.max(0, xi - 1); xo < Math.min(getCanFluidFlow().length, xi + 2); xo++) {
-                for(int yo = Math.max(0, yi - 1); yo < Math.min(getCanFluidFlow().length, yi + 2); yo++) {
-                    for(int zo = Math.max(0, zi - 1); zo < Math.min(getCanFluidFlow().length, zi + 2); zo++) {
-                        for(@Nonnull final EnumFacing side : EnumFacing.VALUES) getCanFluidFlow()[side.getIndex() * getIsCompatibleFluid().length + index] = null;
-                    }
-                }
-            }
-        }*/
-    }
-
     default boolean vaporizeI(final int xi, final int yi, final int zi, @Nonnull final FluidState fluidToPlace, @Nullable final EnumFacing sideToCheck) {
         if(isVaporizableI(xi, yi, zi, fluidToPlace, sideToCheck)) {
             FluidloggedUtils.playVaporizeEffects(getCache().getWorld(), getPosIB(xi, yi, zi), fluidToPlace.createFluidStack());
@@ -263,10 +251,6 @@ public interface IFluidUpdateHelper extends ISpecializedFluidNeighborInfo
 
     default void setFluid(final int x, final int y, final int z, @Nonnull final FluidState fluidToPlace, final boolean setToAir, final int tickRate, final int blockFlags) {
         setFluidI(getXI(x), getYI(y), getZI(z), fluidToPlace, setToAir, tickRate, blockFlags);
-    }
-
-    default void resetDataAt(final int x, final int y, final int z) {
-        resetDataAtI(getXI(x), getYI(y), getZI(z));
     }
 
     default boolean vaporize(final int x, final int y, final int z, @Nonnull final FluidState fluidToPlace, @Nullable final EnumFacing sideToCheck) {

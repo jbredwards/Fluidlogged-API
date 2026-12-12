@@ -575,8 +575,8 @@ public final class PluginWorld implements IASMPlugin
                             continue;
                         }
 
-                        @Nonnull final FluidState fluidState = FluidState.get(cache, pos);
-                        result = fluidState.getBlock().isEntityInsideMaterial(cache, pos, fluidState.getState(), entity, maxY, material, false);
+                        @Nonnull final FluidState fluidState = cache.getFluidState(x, y, z);
+                        result = fluidState == FluidState.EMPTY ? null : fluidState.getBlock().isEntityInsideMaterial(cache, pos, fluidState.getState(), entity, maxY, material, false);
                         if(result != null) {
                             if(result) {
                                 anyFound = true;
@@ -632,15 +632,17 @@ public final class PluginWorld implements IASMPlugin
                 // notify neighboring FluidStates of any non-fluid state changes, if the block itself won't already
                 if(!world.isRemote && !notifyFluid && chunk.isPopulated() && !FluidloggedUtils.isFluid(newState)) {
                     @Nonnull final BlockPos.MutableBlockPos mutablePos = new BlockPos.MutableBlockPos();
-                    @Nonnull final Chunk[][] chunks = new Chunk[2][2];
 
-                    fluidState.getState().neighborChanged(world, pos, newState.getBlock(), pos);
+                    if(fluidState != FluidState.EMPTY) fluidState.getState().neighborChanged(world, pos, newState.getBlock(), pos);
                     for(@Nonnull final EnumFacing side : EnumFacing.HORIZONTALS) {
                         mutablePos.setPos(pos.getX() + side.getXOffset(), pos.getY(), pos.getZ() + side.getZOffset());
                         final int x = mutablePos.getX() >> 4, z = mutablePos.getZ() >> 4;
 
-                        @Nonnull final Chunk neighborChunk = chunks[x & 1][z & 1] == null ? chunks[x & 1][z & 1] = world.getChunk(x, z) : chunks[x & 1][z & 1];
-                        if(neighborChunk.isPopulated()) FluidloggedUtils.getFluidState(neighborChunk, mutablePos).getState().neighborChanged(world, mutablePos, newState.getBlock(), pos);
+                        @Nullable final Chunk neighborChunk = x == chunk.x && z == chunk.z ? chunk : world.getChunkProvider().getLoadedChunk(x, z);
+                        if(neighborChunk != null && neighborChunk.isPopulated()) {
+                            @Nonnull final FluidState neighborFluidState = FluidloggedUtils.getFluidState(neighborChunk, mutablePos);
+                            if(neighborFluidState != FluidState.EMPTY) neighborFluidState.getState().neighborChanged(world, mutablePos, newState.getBlock(), pos);
+                        }
                     }
                 }
 

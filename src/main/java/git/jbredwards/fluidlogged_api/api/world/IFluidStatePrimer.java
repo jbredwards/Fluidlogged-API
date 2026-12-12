@@ -46,6 +46,8 @@ public abstract class IFluidStatePrimer
      * <blockquote><code>x < 0 || x > 15 || y < 0 || y > 255 || z < 0 || z > 15</code></blockquote>
      * @since 3.0.0
      */
+    public boolean hasFluidStates() { return keys.size() > 1; }
+
     @Nonnull
     public FluidState getFluidState(final int x, final int y, final int z) {
         return keys.get(fluidData[ChunkPrimer.getBlockIndex(x, y, z)]);

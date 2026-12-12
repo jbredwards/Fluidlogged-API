@@ -20,6 +20,7 @@ import com.google.common.collect.ImmutableMap;
 import git.jbredwards.fluidlogged_api.api.util.FluidState;
 import git.jbredwards.fluidlogged_api.api.util.FluidloggedUtils;
 import git.jbredwards.fluidlogged_api.api.world.IWorldProvider;
+import git.jbredwards.fluidlogged_api.mod.common.config.FluidloggedAPIConfig;
 import git.jbredwards.fluidlogged_api.mod.common.fluid.util.IFluidNeighborInfo;
 import git.jbredwards.fluidlogged_api.mod.common.fluid.util.ISpecializedFluidNeighborInfo;
 import net.minecraft.block.BlockLiquid;
@@ -48,6 +49,9 @@ import java.util.function.ToDoubleFunction;
  */
 public final class FluidExtendedStateHandler
 {
+    public static final float CORNER_CLAMP = 1e-3f;
+    public static final float CLAMPED_CORNER = 1 - CORNER_CLAMP;
+
     @Nonnull
     public static IBlockState getExtendedState(@Nonnull final IBlockState renderState, @Nonnull final ISpecializedFluidNeighborInfo neighborInfo, @Nonnull final ToDoubleFunction<ISpecializedFluidNeighborInfo> flowDirection) {
         // should never pass, but let's be safe
@@ -116,12 +120,14 @@ public final class FluidExtendedStateHandler
 
             // fix possible top z fighting
             if(state.shouldSideBeRenderedCache[neighborInfo.getOrigin().getUpDensityFace().getIndex()]) {
-                if(corners[0][0] == 1) corners[0][0] = 1 - 1e-3f;
-                if(corners[0][1] == 1) corners[0][1] = 1 - 1e-3f;
-                if(corners[1][0] == 1) corners[1][0] = 1 - 1e-3f;
-                if(corners[1][1] == 1) corners[1][1] = 1 - 1e-3f;
+                if(corners[0][0] == 1) corners[0][0] = CLAMPED_CORNER;
+                if(corners[0][1] == 1) corners[0][1] = CLAMPED_CORNER;
+                if(corners[1][0] == 1) corners[1][0] = CLAMPED_CORNER;
+                if(corners[1][1] == 1) corners[1][1] = CLAMPED_CORNER;
                 calcFlowDirection = true;
             }
+
+            if(FluidloggedAPIConfig.fixFluidGaps) calcSideGapFixes(neighborInfo, state);
         }
 
         // set remaining properties
@@ -258,11 +264,61 @@ public final class FluidExtendedStateHandler
         return total / count;
     }
 
+    static void calcSideGapFixes(@Nonnull final ISpecializedFluidNeighborInfo neighborInfo, @Nonnull final FluidExtendedBlockState state) {
+        final boolean connectsBelow = neighborInfo.isCompatibleFluidI(1, 0, 1)
+                && neighborInfo.canFluidConnectI(1, 1, 1, neighborInfo.getOrigin().getDownDensityFace())
+                && neighborInfo.canFluidConnectI(1, 0, 1, neighborInfo.getOrigin().getUpDensityFace());
+
+        for(int i = 0; i < 4; i++) {
+            @Nonnull final EnumFacing side = EnumFacing.HORIZONTALS[i];
+            if(!state.shouldSideBeRenderedCache[side.getIndex()]) continue;
+
+            final boolean isFlush = isWallFlush(neighborInfo, 1, 1, side);
+            for(int end = 0; end < 2; end++) {
+                @Nonnull final EnumFacing along = side.getAxis() == EnumFacing.Axis.Z
+                        ? (end == 0 ? EnumFacing.WEST : EnumFacing.EAST)
+                        : (end == 0 ? EnumFacing.NORTH : EnumFacing.SOUTH);
+
+                final int xi = along.getXOffset() + 1, zi = along.getZOffset() + 1;
+                final boolean continues = neighborInfo.isCompatibleFluidI(xi, 1, zi) && shouldFluidSideBeRendered(neighborInfo, xi, 1, zi, side);
+                state.flushEnds[i * 2 + end] = isFlush && (!continues || isWallFlush(neighborInfo, xi, zi, side));
+
+                if(neighborInfo.isCompatibleFluidI(xi, 1, zi) && !continues) {
+                    final int cornerXi = xi + side.getXOffset(), cornerZi = zi + side.getZOffset();
+                    if(neighborInfo.isCompatibleFluidI(cornerXi, 1, cornerZi) && shouldFluidSideBeRendered(neighborInfo, cornerXi, 1, cornerZi, along.getOpposite()))
+                        state.extendedEnds[i * 2 + end] = !isWallFlush(neighborInfo, cornerXi, cornerZi, along.getOpposite());
+                }
+            }
+
+            final int xi = side.getXOffset() + 1, zi = side.getZOffset() + 1;
+            state.extendedBottoms[i] = state.flushEnds[i * 2] && state.flushEnds[i * 2 + 1] && connectsBelow
+                    && neighborInfo.isCompatibleFluidI(xi, 0, zi) && !shouldFluidSideBeRendered(neighborInfo, 1, 0, 1, side);
+        }
+    }
+
+    static boolean isWallFlush(@Nonnull final ISpecializedFluidNeighborInfo neighborInfo, final int cellXi, final int cellZi, @Nonnull final EnumFacing side) {
+        if(!FluidloggedUtils.isFluid(neighborInfo.getBlockStateI(cellXi, 1, cellZi))) return false;
+
+        final int xi = cellXi + side.getXOffset(), zi = cellZi + side.getZOffset();
+        return neighborInfo.isAirBlockI(xi, 1, zi) || winsFluidInterface(neighborInfo, xi, zi);
+    }
+
+    static boolean winsFluidInterface(@Nonnull final ISpecializedFluidNeighborInfo neighborInfo, final int xi, final int zi) {
+        if(!FluidloggedUtils.isFluid(neighborInfo.getBlockStateI(xi, 1, zi)) || neighborInfo.isCompatibleFluidI(xi, 1, zi)) return false;
+
+        @Nonnull final FluidState neighbor = neighborInfo.getFluidStateI(xi, 1, zi);
+        return !neighbor.isEmpty() && neighborInfo.getOrigin().getFluid().getName().compareTo(neighbor.getFluid().getName()) < 0;
+    }
+
     static boolean shouldFluidSideBeRendered(@Nonnull final IFluidNeighborInfo neighborInfo, @Nonnull final EnumFacing side) {
-        if(!neighborInfo.canFluidConnectI(1, 1, 1, side)) return true;
+        return shouldFluidSideBeRendered(neighborInfo, 1, 1, 1, side);
+    }
+
+    static boolean shouldFluidSideBeRendered(@Nonnull final IFluidNeighborInfo neighborInfo, final int originXi, final int originYi, final int originZi, @Nonnull final EnumFacing side) {
+        if(!neighborInfo.canFluidConnectI(originXi, originYi, originZi, side)) return true;
 
         @Nonnull final Vec3i vec = side.getDirectionVec();
-        final int xi = vec.getX() + 1, yi = vec.getY() * -neighborInfo.getOrigin().getDensityDir() + 1, zi = vec.getZ() + 1;
+        final int xi = vec.getX() + originXi, yi = vec.getY() * -neighborInfo.getOrigin().getDensityDir() + originYi, zi = vec.getZ() + originZi;
         @Nonnull final IBlockState neighbor = neighborInfo.getBlockStateI(xi, yi, zi);
 
         // this check exists for mods like coral reef that don't have proper block sides
@@ -279,6 +335,9 @@ public final class FluidExtendedStateHandler
         public final Boolean[] sideOverlays = new Boolean[4];
 
         public final boolean[] shouldSideBeRenderedCache = new boolean[6];
+        public final boolean[] flushEnds = new boolean[8];
+        public final boolean[] extendedEnds = new boolean[8];
+        public final boolean[] extendedBottoms = new boolean[4];
         public boolean renderUnder;
 
         @Nonnull
@@ -336,6 +395,9 @@ public final class FluidExtendedStateHandler
                 System.arraycopy(levelCorners, 0, newState.levelCorners, 0, 4);
                 System.arraycopy(sideOverlays, 0, newState.sideOverlays, 0, 4);
                 System.arraycopy(shouldSideBeRenderedCache, 0, newState.shouldSideBeRenderedCache, 0, 6);
+                System.arraycopy(flushEnds, 0, newState.flushEnds, 0, 8);
+                System.arraycopy(extendedEnds, 0, newState.extendedEnds, 0, 8);
+                System.arraycopy(extendedBottoms, 0, newState.extendedBottoms, 0, 4);
                 return newState;
             }
 

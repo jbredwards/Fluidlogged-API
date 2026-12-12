@@ -65,7 +65,7 @@ public final class FluidFlowHandler
     @Nonnull
     public static Vec3d getFlowVec(@Nonnull final ISpecializedFluidNeighborInfo info) {
         if(info.getOrigin().isEmpty()) return Vec3d.ZERO;
-        // info.getCache().getWorld().profiler.startSection("fluidFlowVec");
+        info.beginReadCache();
 
         final int max = info.getOrigin().getQuantaPerBlock();
         final int decay = max - info.getEffectiveQuanta(0, 0, 0);
@@ -97,7 +97,7 @@ public final class FluidFlowHandler
             }
         }
 
-        // info.getCache().getWorld().profiler.endSection();
+        info.endReadCache();
         return vec.normalize();
     }
 
@@ -109,8 +109,8 @@ public final class FluidFlowHandler
         final int flowCost = originState.getFlowCost(world);
         final int slopeDist = originState.getQuantaPerBlock() >> flowCost;
         if(world.isRemote || !world.isAreaLoaded(origin, slopeDist) || !originState.isValid()) return;
+        if(FluidTickThrottle.shouldDefer(world, origin, originState.getBlock(), world.rand)) return;
 
-        // world.profiler.startSection("fluidUpdateClassic");
         @Nonnull final IFluidUpdateHelper helper = new IFluidUpdateHelper.Forge(world, origin, originState, slopeDist);
 
         // check adjacent block levels if non-source
@@ -153,27 +153,22 @@ public final class FluidFlowHandler
             if(expQuanta != quantaRemaining) {
                 quantaRemaining = expQuanta;
                 helper.setFluid(0, 0, 0, expQuanta <= 0 ? FluidState.EMPTY : originState.withLevel(originState.getQuantaPerBlock() - expQuanta), expQuanta <= 0, originState.getBlock().tickRate(world));
-                // changed data in world, reset non-chunk data in helper
-                helper.resetDataAt(0, 0, 0);
             }
         }
 
         if(helper.getFluidState(0, 0, 0).isEmpty()) {
-            // world.profiler.endSection();
             return;
         }
 
         // flow vertically if possible
         if(helper.canFlowInto(0, 0, 0, flowCost, originState.getDownDensityFace(), true, false) && (!helper.getFluidState(0, 0, 0).isSource() || !helper.isCompatibleFluid(0, -1, 0))) {
             helper.flowInto(0, 0, 0, flowCost, originState.getDownDensityFace(), true, false, Constants.BlockFlags.DEFAULT);
-            // world.profiler.endSection();
             return;
         }
 
         // flow outward if possible
         int flowMeta = originState.getQuantaPerBlock() - quantaRemaining + flowCost;
         if(flowMeta >= originState.getQuantaPerBlock()) {
-            // world.profiler.endSection();
             return;
         }
 
@@ -187,7 +182,6 @@ public final class FluidFlowHandler
             }
         }
 
-        // world.profiler.endSection();
     }
 
     // ==================
@@ -198,7 +192,7 @@ public final class FluidFlowHandler
         final int flowCost = originState.getFlowCost(world);
         final int slopeDist = originState.getQuantaPerBlock() >> flowCost;
         if(world.isRemote || !world.isAreaLoaded(origin, slopeDist)) return;
-        // world.profiler.startSection("fluidUpdateVanilla");
+        if(FluidTickThrottle.shouldDefer(world, origin, originState.getBlock(), rand)) return;
 
         @Nonnull final IFluidUpdateHelper helper = new IFluidUpdateHelper.Vanilla(world, origin, originState, slopeDist);
         int tickRate = originState.getBlock().tickRate(world);
@@ -257,10 +251,7 @@ public final class FluidFlowHandler
             else FluidloggedUtils.setFluidState(world, origin, helper.getBlockState(0, 0, 0), fluidState, false, Constants.BlockFlags.SEND_TO_CLIENTS | Constants.BlockFlags.NO_RERENDER | Constants.BlockFlags.NO_OBSERVERS);
         }
 
-        // changed data in world, reset non-chunk data in helper
-        helper.resetDataAt(0, 0, 0);
         if(helper.getFluidState(0, 0, 0).isEmpty()) {
-            // world.profiler.endSection();
             return;
         }
 
@@ -269,7 +260,6 @@ public final class FluidFlowHandler
             if(originState.getMaterial() == Material.LAVA && helper.getBlockState(0, -1, 0).getMaterial() == Material.WATER) {
                 world.setBlockState(helper.getCache().offset(origin, originState.getDownDensityFace().getDirectionVec()), ForgeEventFactory.fireFluidPlaceBlockEvent(world, helper.getCache().mutablePos, origin, Blocks.STONE.getDefaultState()));
                 ((BlockLiquid)originState.getBlock()).triggerMixEffects(world, helper.getCache().mutablePos);
-                // world.profiler.endSection();
                 return;
             }
         }
@@ -277,7 +267,6 @@ public final class FluidFlowHandler
         // flow vertically if possible
         if(helper.canFlowInto(0, 0, 0, level >= 8 ? level : level + 8, originState.getDownDensityFace(), true, false) && (!helper.getFluidState(0, 0, 0).isSource() || !helper.isCompatibleFluid(0, -1, 0))) {
             helper.flowInto(0, 0, 0, level >= 8 ? level : level + 8, originState.getDownDensityFace(), true, false, Constants.BlockFlags.DEFAULT);
-            // world.profiler.endSection();
             return;
         }
 
@@ -293,7 +282,6 @@ public final class FluidFlowHandler
             }
         }
 
-        // world.profiler.endSection();
     }
 
     // ================
@@ -301,6 +289,8 @@ public final class FluidFlowHandler
     // ================
 
     public static void updateFinite(@Nonnull final World world, @Nonnull final BlockPos origin, @Nonnull final FluidState originState, @Nonnull final Random rand) {
+        if(FluidTickThrottle.shouldDefer(world, origin, originState.getBlock(), rand)) return;
+
         final int tickRate = originState.getBlock().tickRate(world);
 
         boolean changed = false;

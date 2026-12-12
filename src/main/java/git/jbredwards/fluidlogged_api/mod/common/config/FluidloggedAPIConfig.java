@@ -120,6 +120,9 @@ public final class FluidloggedAPIConfig
     @Config.LangKey("configgui.fluidlogged_api.general.fancyFluidRenderer")
     public static boolean fancyFluidRenderer = true;
 
+    @Config.LangKey("configgui.fluidlogged_api.general.fixFluidGaps")
+    public static boolean fixFluidGaps = true;
+
     @Config.LangKey("configgui.fluidlogged_api.general.fixBadFluidMixing")
     public static boolean fixBadFluidMixing = true;
 
@@ -148,4 +151,27 @@ public final class FluidloggedAPIConfig
 
     @Config.LangKey("configgui.fluidlogged_api.general.nonSourceFluidlogging")
     public static boolean nonSourceFluidlogging = true;
+
+    @Config.LangKey("configgui.fluidlogged_api.general.fluidTickThrottle")
+    public static boolean fluidTickThrottle = true;
+
+    @Config.RangeInt(min = 1, max = 4096)
+    @Config.LangKey("configgui.fluidlogged_api.general.fluidTickThrottleChunks")
+    public static int fluidTickThrottleChunks = 24;
+
+    @Config.RangeInt(min = 1, max = 1200)
+    @Config.LangKey("configgui.fluidlogged_api.general.fluidTickThrottleWindow")
+    public static int fluidTickThrottleWindow = 40;
+
+    @Config.RangeInt(min = 0, max = 1000)
+    @Config.LangKey("configgui.fluidlogged_api.general.fluidTickThrottleBudget")
+    public static int fluidTickThrottleBudget = 24;
+
+    @Config.RangeInt(min = 1, max = 1200)
+    @Config.LangKey("configgui.fluidlogged_api.general.fluidTickThrottleDelay")
+    public static int fluidTickThrottleDelay = 100;
+
+    @Config.RangeInt(min = 0, max = 512)
+    @Config.LangKey("configgui.fluidlogged_api.general.fluidTickThrottleProtectRadius")
+    public static int fluidTickThrottleProtectRadius = 48;
 }
