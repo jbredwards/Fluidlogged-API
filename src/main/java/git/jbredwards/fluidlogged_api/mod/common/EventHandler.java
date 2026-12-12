@@ -97,7 +97,9 @@ public final class EventHandler
         }
         else {
             // config settings from actual state
-            @Nonnull final IBlockState actualState = event.state.getActualState(event.world, event.pos);
+            // getActualState reads neighbors, which would generate new chunks when called at the edge of a populating area
+            @Nonnull final IBlockState actualState = event.world == null || event.world.isAreaLoaded(event.pos, 1)
+                    ? event.state.getActualState(event.world, event.pos) : event.state;
             @Nullable final ConfigPredicate
                     blacklist = ((IConfigAccessor)actualState).getBlacklistPredicate(),
                     whitelist = ((IConfigAccessor)actualState).getWhitelistPredicate();
